@@ -1,0 +1,113 @@
+---
+title: "Análisis de la base de datos de Artritis"
+format: html
+editor: visual
+---
+
+# 1. LIBRERIAS
+
+En esta primera etapa se cargan las librerías necesarias para el flujo de trabajo: `readxl` para importar archivos de Excel, `dplyr` para manipular datos, `janitor` para estandarizar nombres de variables y `ggplot2` para generar visualizaciones.
+
+```{r}
+install.packages(c("readxl", "dplyr", "ggplot2", "janitor"))
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(janitor)
+```
+
+# 2. CREACION DE CARPETAS DE SALIDA
+
+Se verifica y crea automáticamente la estructura de directorios (`resultados` y `graficos`) para almacenar de forma ordenada las tablas estadísticas y las imágenes generadas.
+
+```{r}
+if (!dir.exists("resultados")) dir.create("resultados")
+if (!dir.exists("graficos")) dir.create("graficos")
+```
+
+# 3. CARGA DE DATOS
+
+Se importa la base de datos clínica de pacientes con artritis reumatoide, definiendo explícitamente los valores `"NA"` como datos faltantes y normalizando los encabezados de las columnas a formato limpio en minúsculas.
+
+```{r}
+datos <- read_excel("~/Estadística_upsjb/data/s02_treat_artritis.xlsx", na = "NA")
+datos <- clean_names(datos)
+```
+
+# 4. EXPLORACION Y LIMPIEZA DE DATOS
+
+Se inspecciona la estructura interna de la base y se transforman las variables cualitativas (grupo de edad, sexo y esquemas terapéuticos) a formato de factor para su correcto procesamiento estadístico.
+
+```{r}
+str(datos)
+
+# Convertir variables categóricas a factores
+datos$grupo_edad <- as.factor(datos$grupo_edad)
+datos$sexo <- as.factor(datos$sexo)
+datos$biologicos <- as.factor(datos$biologicos)
+datos$dmar_ds <- as.factor(datos$dmar_ds)
+datos$esteroides_mayor5mg <- as.factor(datos$esteroides_mayor5mg)
+```
+
+# 5. ANALISIS ESTADISTICO DESCRIPTIVO E INFERENCIAL
+
+Se obtiene el resumen descriptivo general, las frecuencias absolutas y la tabla de contingencia entre grupo de edad y uso de terapia biológica, complementando con las pruebas de hipótesis de Chi-cuadrado y *t* de Student.
+
+```{r}
+sink("resultados/resultados_analisis.txt")
+
+cat("=== RESUMEN ESTADÍSTICO GENERAL ===\n")
+summary(datos)
+
+cat("\n=== TABLA DE FRECUENCIAS: USO DE BIOLÓGICOS ===\n")
+print(table(datos$biologicos))
+
+cat("\n=== TABLA DE CONTINGENCIA: GRUPO DE EDAD VS USO DE BIOLÓGICOS ===\n")
+tabla_cont <- table(datos$grupo_edad, datos$biologicos)
+print(tabla_cont)
+
+cat("\n=== PRUEBA DE HIPÓTESIS (CHI-CUADRADO) ===\n")
+print(chisq.test(tabla_cont))
+
+cat("\n=== PRUEBA T (EDAD SEGÚN USO DE BIOLÓGICOS) ===\n")
+print(t.test(edad ~ biologicos, data = datos))
+
+sink()
+```
+
+# 6. VISUALIZACION DE RESULTADOS (GRAFICOS) -
+
+Finalmente, se construyen dos gráficos para ilustrar los hallazgos: un diagrama de barras agrupadas que compara el uso de biológicos por grupo etario, y un diagrama de caja y bigotes que muestra la distribución de edad según el tratamiento recibido.
+
+### GRAFICO 1: Uso de Biologicos por Grupo de Edad (Barras)
+
+```{r}
+grafico_barras <- ggplot(datos %>% filter(!is.na(biologicos)), 
+                         aes(x = grupo_edad, fill = biologicos)) +
+  geom_bar(position = "dodge") +
+  labs(title = "Uso de Terapia Biológica por Grupo de Edad",
+       x = "Grupo de Edad", y = "Cantidad de Pacientes", fill = "Biológicos") +
+  theme_minimal()
+
+ggsave("graficos/grafico_barras_biologicos.png", plot = grafico_barras, width = 6, height = 4)
+
+print(grafico_barras)
+```
+
+### GRAFICO 2: Distribucion de Edad segun Uso de Biologicos (Caja y Bigotes)
+
+```{r}
+grafico_caja <- ggplot(datos %>% filter(!is.na(biologicos)), 
+                       aes(x = biologicos, y = edad, fill = biologicos)) +
+  geom_boxplot() +
+  labs(title = "Distribución de Edad según Uso de Biológicos",
+       x = "Uso de Biológicos", y = "Edad (años)") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggsave("graficos/grafico_caja_edad.png", plot = grafico_caja, width = 6, height = 4)
+
+cat("¡Análisis finalizado! Revisa las carpetas 'resultados' y 'graficos'.")
+
+print(grafico_caja)
+```
